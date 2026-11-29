@@ -1,5 +1,14 @@
 # ispideployment (development)
 
+* **`db/30_seed_settings.sql`:** the hook (prozone) settings, the same rows as
+  i-spi-compute migration 014: `hook_handling` (system default `mask`; choices
+  `none`, `correct`, `mask`), `hook_mask_sd` (1) and `hook_mask_max_levels`
+  (0 = no cap), with their catalog rows. Used by i-spi-compute 1.4.0
+  (curveRcore 0.9.0). A fresh install has no stored fits, so the migration's
+  per-study pins are not needed here. The legacy `apply_prozone` stays; the
+  i-spi-compute images pinned here (1.2.0) still read only `apply_prozone`
+  until 1.4.0 is pinned.
+
 * **`db/30_seed_settings.sql`:** the `noise_model` setting (system default
   `constant`; choices `constant`, `add_prop`) and its catalog row, the same rows
   as i-spi-compute migration 013. Used by i-spi-compute 1.3.0 (curveRfreq and
