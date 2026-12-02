@@ -1,5 +1,12 @@
 # ispideployment (development)
 
+* **Docs, Compute tiers:** a new "Adding a further tier" section with the full
+  steps for a third tier (manifest, worker sizing and node placement, I-SPI
+  variables, ingress and Traefik strip-prefix middleware including the
+  `subPath` restart, health check) and a worked example of sharing one large
+  re-fit between two tiers (one tier per experiment, hook handling `mask`,
+  Bayesian precision resolution 3000).
+
 * **`db/30_seed_settings.sql`:** the hook (prozone) settings, the same rows as
   i-spi-compute migration 014: `hook_handling` (system default `mask`; choices
   `none`, `correct`, `mask`), `hook_mask_sd` (1) and `hook_mask_max_levels`
