@@ -134,10 +134,102 @@ restarts with the new variables.</li>
 <li>In I-SPI’s settings, set <code>compute_cluster</code> to
 <code>sim</code> for the projects or studies that should use it.</li>
 </ol>
-<p>A third tier follows the same pattern: copy the file, rename every
-<code>-sim</code> to <code>-&lt;name&gt;</code>, and add
-<code>ISPI_COMPUTE_URL__&lt;NAME&gt;</code> to
-<code>i-spi.yml</code>.</p>
+</div>
+<div class="section level2">
+<h2 id="adding-a-further-tier">Adding a further tier<a class="anchor" aria-label="anchor" href="#adding-a-further-tier"></a>
+</h2>
+<p>A third (or fourth) tier is the sim tier with another name. The steps
+below use <code>llama</code> as the name; <code>llama</code> was the
+third tier on the MADI preprod cluster, added to share one large re-fit
+with <code>sim</code>. Use any name made of letters, digits and
+<code>-</code> or <code>_</code>.</p>
+<ol style="list-style-type: decimal">
+<li><p><strong>Copy the manifest.</strong> Copy
+<code>i-spi-compute-sim.yml</code> to
+<code>i-spi-compute-llama.yml</code> and rename every
+<code>i-spi-compute-sim</code> to <code>i-spi-compute-llama</code> (the
+Redis, API and worker Deployments, their Services, and
+<code>ROOT_PATH</code> on the API). Keep the image tags equal to the
+other tiers unless you mean to test a new release there.</p></li>
+<li><p><strong>Size the worker like the tier it shares work
+with.</strong> Set <code>WORKER_CORES</code> to the worker’s CPU limit,
+and keep the memory limit at what the other tier uses. If you want two
+tiers to take equal shares of one run, give them equal limits.</p></li>
+<li><p><strong>Check where the worker is scheduled.</strong> A worker
+with a 16 CPU limit that lands on a node already running another 16 CPU
+worker shares that node’s cores with it, and the extra tier then adds
+little. Look at the node with <code>kubectl get pods -o wide</code>, and
+compare the node’s CPUs with the sum of the workers’ limits.</p></li>
+<li>
+<p><strong>Add the variables to <code>i-spi.yml</code></strong> and
+apply it again, so I-SPI restarts and reads them:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> ISPI_COMPUTE_URL__LLAMA</span></span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="at">  </span><span class="fu">value</span><span class="kw">:</span><span class="at"> </span><span class="st">"http://i-spi-compute-llama-api:8000"</span></span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> ISPI_COMPUTE_API_KEY__LLAMA</span></span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="at">  </span><span class="fu">valueFrom</span><span class="kw">:</span></span>
+<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a><span class="at">    </span><span class="fu">secretKeyRef</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> i-spi-compute</span><span class="kw">,</span><span class="at"> </span><span class="fu">key</span><span class="kw">:</span><span class="at"> API_KEY </span><span class="kw">}</span></span></code></pre></div>
+<p>The suffix after <code>__</code> is matched without regard to case,
+so the setting value is <code>llama</code>. The API key variable may be
+left out, in which case the default key is used.</p>
+</li>
+<li><p><strong>Behind an ingress controller, publish the tier.</strong>
+If I-SPI reaches compute through a public URL rather than the in-cluster
+Service name (as on the MADI preprod cluster,
+<code>https://&lt;host&gt;/i-spi-compute-llama</code>), the tier needs
+three more things: an Ingress for <code>/i-spi-compute-llama</code>
+pointing at <code>i-spi-compute-llama-api:8000</code>, a strip-prefix
+middleware that removes <code>/i-spi-compute-llama</code> before the API
+sees the request, and a Traefik restart if the middleware is defined in
+a file-provider ConfigMap mounted with <code>subPath</code> (Kubernetes
+does not refresh a <code>subPath</code> mount, so Traefik only reads the
+new middleware when its pod restarts). Restarting Traefik interrupts
+every route for a few seconds; do it when nobody is working. The
+in-cluster URL in step 4 needs none of this.</p></li>
+<li><p><strong>Check the tier before using it.</strong> All three pods
+are <code>Running</code> and <code>READY 1/1</code>, and
+<code>&lt;URL&gt;/health</code> answers.</p></li>
+<li><p><strong>Send work to it.</strong> Set
+<code>compute_cluster</code> to <code>llama</code> at the scope that
+should use it (project, study or experiment).</p></li>
+</ol>
+<div class="section level3">
+<h3 id="sharing-one-large-re-fit-between-two-tiers">Sharing one large re-fit between two tiers<a class="anchor" aria-label="anchor" href="#sharing-one-large-re-fit-between-two-tiers"></a>
+</h3>
+<p>All tiers write to the same database and do not know about each
+other, so the split is made in the settings and has one rule:
+<strong>every experiment belongs to exactly one tier.</strong> An
+experiment sent to two tiers is fitted twice, and the later run
+overwrites the earlier one.</p>
+<ol style="list-style-type: decimal">
+<li>List the experiments of the study with their number of curves.</li>
+<li>Set <code>compute_cluster</code> at <strong>experiment</strong>
+scope, dividing the curves about evenly between the two tiers. An
+experiment with no value runs on the tier chosen at a higher scope, or
+on the default tier.</li>
+<li>Test one mid-size experiment on each tier first. Note the run time
+and the worker’s peak memory, and check the results.</li>
+<li>In the Compute dialog choose <strong>Whole experiment</strong>, the
+engine, and the options the run needs. For a re-fit that removes hook
+(prozone) points from the standard curves, choose Hook handling
+<code>mask</code>. For Bayesian fits, a higher <strong>Precision
+resolution</strong> (3000 draws per chain instead of 1500) lowers the
+random part of the variation in the precision profile; run time rises
+with the number of draws, roughly in proportion. The frequentist engine
+ignores the draws setting, so run it first.</li>
+<li>Keep other work off the tiers during the run. A tier also serves
+everything else that is sent to it, which includes a test I-SPI if its
+jobs are routed there.</li>
+<li>Afterwards, open the diagnostics for a few curves and confirm the
+options you chose were applied (for hook handling, the caption reads
+“mask”).</li>
+</ol>
+<p>To take a tier out again, remove the <code>compute_cluster</code>
+values that name it, then remove its variables from
+<code>i-spi.yml</code> and its Deployments. A
+<code>compute_cluster</code> value that names a tier I-SPI does not know
+falls back to the default tier, with a warning in the I-SPI log, so an
+experiment is not lost.</p>
+</div>
 </div>
 <div class="section level2">
 <h2 id="which-to-use">Which to use<a class="anchor" aria-label="anchor" href="#which-to-use"></a>
@@ -147,6 +239,9 @@ restarts with the new variables.</li>
 replicas, or larger workers.</li>
 <li>One kind of work should not wait behind another, or should run on
 separate hardware or a different release: a second tier.</li>
+<li>One very large job set that should finish sooner, and the cluster
+has spare CPUs on other nodes: a further tier, with the experiments
+divided between the tiers (see above).</li>
 </ul>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
