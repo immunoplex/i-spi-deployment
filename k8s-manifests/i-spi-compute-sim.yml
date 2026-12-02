@@ -13,7 +13,8 @@
 #      i-spi.yml and re-apply it;
 #   3. set `compute_cluster` = "sim" in I-SPI's settings for those studies.
 # Further tiers follow the same pattern: rename *-sim* to *-<name>* here and
-# add ISPI_COMPUTE_URL__<NAME> / ISPI_COMPUTE_API_KEY__<NAME> to I-SPI.
+# add ISPI_COMPUTE_URL__<NAME> / ISPI_COMPUTE_API_KEY__<NAME> to I-SPI. Full steps
+# (sizing, ingress, Traefik, splitting a run): articles/compute-tiers.html.
 #
 # Differs from i-spi-compute.yml only in the names (i-spi-compute-sim-*), its
 # own Redis, ROOT_PATH, and the absence of a Secret and an Ingress.
