@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
-# db/check_schema_files.sh -- check that the schema files in db/ are exactly the files of the
+# db/tools/check_schema_files.sh -- check that the schema files in db/ are exactly the files of the
 # curveRcore release named in db/CURVERCORE_REF.
 #
-#   db/check_schema_files.sh
+#   db/tools/check_schema_files.sh
 #
 # Downloads only the release's SHA256SUMS (a few hundred bytes) and compares it with the
 # hashes of db/10_core_schema.sql and db/20_calib_schema.sql. Fails if either differs or
@@ -11,7 +11,7 @@
 # source (the curveRcore release); run in CI. Needs curl and sha256sum.
 # =============================================================================
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(cd "$(dirname "$0")/.." && pwd)   # db/, one level above tools/
 ref=$(tr -d '[:space:]' < "$here/CURVERCORE_REF")
 [ -n "$ref" ] || { echo "ERROR: db/CURVERCORE_REF is empty" >&2; exit 1; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
@@ -24,5 +24,5 @@ have_calib=$(sha256sum "$here/20_calib_schema.sql" | cut -d' ' -f1)
 status=0
 if [ "$have_core" = "$want_core" ]; then echo "ok   10_core_schema.sql  = curveRcore $ref core_schema.sql"; else echo "FAIL 10_core_schema.sql differs from curveRcore $ref core_schema.sql" >&2; status=1; fi
 if [ "$have_calib" = "$want_calib" ]; then echo "ok   20_calib_schema.sql = curveRcore $ref calib_schema.sql"; else echo "FAIL 20_calib_schema.sql differs from curveRcore $ref calib_schema.sql" >&2; status=1; fi
-[ $status -eq 0 ] || echo "Run db/fetch_schema.sh $ref to restore the files, or change db/CURVERCORE_REF with it." >&2
+[ $status -eq 0 ] || echo "Run db/tools/fetch_schema.sh $ref to restore the files, or change db/CURVERCORE_REF with it." >&2
 exit $status

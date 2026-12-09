@@ -26,7 +26,7 @@ jobs:
       - name: load db/ into an empty cluster and run the smoke checks
         run: db/tests/load_test.sh /usr/lib/postgresql/16/bin
       - name: the schema copies are exactly the files of the curveRcore release in db/CURVERCORE_REF
-        run: db/check_schema_files.sh
+        run: db/tools/check_schema_files.sh
 
   manifests:
     name: manifests are consistent

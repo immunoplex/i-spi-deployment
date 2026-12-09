@@ -5,7 +5,7 @@
 *.md  text eol=lf
 *.sh  text eol=lf
 
-# the pinned copies of the curveRcore schema snapshot are byte-for-byte the release assets (checked by db/check_schema_files.sh)
+# the pinned copies of the curveRcore schema snapshot are byte-for-byte the release assets (checked by db/tools/check_schema_files.sh)
 db/10_core_schema.sql -text
 db/20_calib_schema.sql -text
-db/*.sh text eol=lf
+db/tools/*.sh text eol=lf

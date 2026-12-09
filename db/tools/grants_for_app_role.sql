@@ -5,7 +5,7 @@
 -- NOT loaded with the numbered files (it needs a role name). Use it when the application
 -- does not connect as the database owner or as a superuser:
 --
---   psql -v ON_ERROR_STOP=1 -v app_role=ispi_app -f db/grants_for_app_role.sql immunoplex
+--   psql -v ON_ERROR_STOP=1 -v app_role=ispi_app -f db/tools/grants_for_app_role.sql immunoplex
 --
 -- Run it as the owner of the tables (the role that loaded the schema), after the numbered
 -- files. It is safe to run again. It grants:
@@ -19,7 +19,7 @@
 \set ON_ERROR_STOP on
 \if :{?app_role}
 \else
-  \echo 'set the role: psql -v app_role=<role> -f db/grants_for_app_role.sql <database>'
+  \echo 'set the role: psql -v app_role=<role> -f db/tools/grants_for_app_role.sql <database>'
   \quit
 \endif
 

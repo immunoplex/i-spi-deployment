@@ -34,7 +34,7 @@ covering the curveR packages and the I-SPI application, is
 
 * `db/tests/load_test.sh` loads the schema twice into an empty PostgreSQL, checks that the
   second load changes nothing, and checks that it works.
-* `db/check_schema_files.sh` checks that the copies of curveRcore's schema snapshot in `db/`
+* `db/tools/check_schema_files.sh` checks that the copies of curveRcore's schema snapshot in `db/`
   are exactly the files of the pinned release; curveRcore's own tests compare the snapshot
   with the production structure, and the remaining differences are listed in `db/MANIFEST.md`.
 * `tests/check_manifests.py` and `tests/e2e/run_e2e.sh` check the manifests and

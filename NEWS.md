@@ -8,8 +8,8 @@
   `15_fresh_install.sql` (the snapshot creates the schemas and has the new-database check,
   `project_id > 0`), the old `20_calib_schema.sql` (a copy of 0.7.1), and `tools/extract_core_ddl.py`
   and `tools/compare_schema.py` (curveRcore's drift test replaces them). **Added:**
-  `fetch_schema.sh` (moves the copies to another release, checking the release's checksums),
-  `check_schema_files.sh` (CI: the copies equal the release), and `grants_for_app_role.sql` (the
+  `tools/fetch_schema.sh` (moves the copies to another release, checking the release's checksums),
+  `tools/check_schema_files.sh` (CI: the copies equal the release), and `tools/grants_for_app_role.sql` (the
   privileges for the role the applications connect with, including read-only access to the ledger).
   The numbered files still run in name order in one session (`cat db/[0-9][0-9]_*.sql | psql`), so
   `docker-entrypoint-initdb.d`, the Kubernetes install and the local stack are unchanged.

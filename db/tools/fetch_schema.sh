@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # =============================================================================
-# db/fetch_schema.sh -- bring the schema files in db/ to a curveRcore release.
+# db/tools/fetch_schema.sh -- bring the schema files in db/ to a curveRcore release.
 #
-#   db/fetch_schema.sh v0.15.2
+#   db/tools/fetch_schema.sh v0.15.2
 #
 # The database schema is owned by curveRcore: a tested snapshot in two files,
 # core_schema.sql and calib_schema.sql, attached to every curveRcore release with a
@@ -17,8 +17,8 @@
 # db/tests/load_test.sh and read the diff before committing. Needs curl and sha256sum.
 # =============================================================================
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
-ref=${1:?usage: db/fetch_schema.sh <curveRcore tag, e.g. v0.15.2>}
+here=$(cd "$(dirname "$0")/.." && pwd)   # db/, one level above tools/
+ref=${1:?usage: db/tools/fetch_schema.sh <curveRcore tag, e.g. v0.15.2>}
 base="https://github.com/immunoplex/curveRcore/releases/download/${ref}"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
