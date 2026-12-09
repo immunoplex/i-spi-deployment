@@ -15,7 +15,7 @@ planned), with its curve-fitting tier **i-spi-compute**.
 | install without internet access | [Without internet access](https://immunoplex.github.io/i-spi-deployment/articles/install-airgapped.html) |
 | move to a new release | [Upgrading and rolling back](https://immunoplex.github.io/i-spi-deployment/articles/upgrading.html) |
 
-Current versions: I-SPI `1.3.3`, i-spi-compute `1.2.0`, calib schema `0.7.1`.
+Current versions: I-SPI `1.3.3`, i-spi-compute `1.2.0`; the database schema a new installation gets is calib schema `0.9.1` (curveRcore `0.15.2`).
 
 ## What is in this repository
 
