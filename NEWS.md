@@ -1,5 +1,24 @@
 # ispideployment (development)
 
+* **The templates deploy I-SPI 1.12.3 and i-spi-compute 1.8.3.** `i-spi.yml` (I-SPI `1.3.3` to `1.12.3`),
+  `i-spi-compute.yml` and `i-spi-compute-sim.yml` (`1.2.0` to `1.8.3`; worker image: curveRcore 0.15.1,
+  curveRfreq 0.6.2, curveRbayes 0.9.2, curveRweights 0.3.1, CmdStan 2.40.0) and `local/docker-compose.yml`
+  (the same tags, as the manifest check requires). Compared with the live manifests, the templates differ
+  only in deployment values (hostnames, secrets, namespace, pull policy, worker sizing); the compute
+  manifests set the same variables, and I-SPI 1.12.3 adds **no required variable**. New optional switch,
+  documented in `i-spi.yml` and the configuration article: `ISPI_ENABLE_PATTERN_CARDS` (off when unset).
+* **`db/30_seed_settings.sql`: twelve settings that production had and a new database did not.** The low-end
+  calibrator rule (7 settings), the Bayesian group-scale rule (2) and the prior-based sample estimates (3),
+  copied unchanged from curveRcore's `inst/sql/history` 015, 016 and 017. A new database now has 49 catalog rows
+  and 46 system defaults; a row-by-row comparison of the catalog and the system tier with the production
+  database found no difference. Re-running the file adds missing settings to an existing database and leaves
+  every existing row alone.
+* **Upgrading:** a new section for I-SPI 1.3.3 and i-spi-compute 1.2.0 to I-SPI 1.12.3 and i-spi-compute 1.8.3
+  (backup; the generated migration; `30_seed_settings.sql` for the new settings; compute, then I-SPI; what to
+  check). **The end-to-end test** now waits for the schema version that the snapshot in `db/` records instead of
+  a fixed `0.7.1` (its old check passed whenever the table existed). The overview, configuration, air-gapped,
+  local README and README pages show the new versions.
+
 * **`db/`: the schema now comes from curveRcore.** curveRcore 0.15.0 made the database schema a
   tested snapshot in two files (`core_schema.sql`, then `calib_schema.sql`) released with a
   `SHA256SUMS` file, and a generated migration for existing databases. `db/` holds exact copies of
