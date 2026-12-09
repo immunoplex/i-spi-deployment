@@ -54,7 +54,12 @@ wait_for() {  # wait_for <description> <seconds> <command...>
   log "$what: not ready after ${secs}s"; return 1
 }
 wait_for "postgres" 180 compose exec -T postgres pg_isready -U postgres -d immunoplex
-wait_for "schema"   120 psql_e2e -tAc "SELECT 1 FROM madi_results.schema_version WHERE version = '0.7.1'"
+# the version the snapshot in db/ records is the version the database must report
+expected_schema=$(grep -o "'calib_schema', '[0-9][0-9.]*'" "$root/db/20_calib_schema.sql" | head -1 | grep -o "[0-9][0-9.]*")
+schema_ready() {
+  [ "$(psql_e2e -tAc "SELECT version FROM madi_results.schema_version WHERE component = 'calib_schema' ORDER BY applied_at DESC, version DESC LIMIT 1")" = "$expected_schema" ]
+}
+wait_for "schema $expected_schema" 120 schema_ready
 wait_for "compute api" 120 curl -fsS http://localhost:8000/health
 wait_for "i-spi" 180 curl -fsS -o /dev/null http://localhost:3838/
 

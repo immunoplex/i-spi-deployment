@@ -81,3 +81,141 @@ INSERT INTO madi_results.calib_settings (project_id, param_name, param_data_type
 INSERT INTO madi_results.calib_settings (project_id, param_name, param_data_type, param_integer_value, param_numeric_value, param_boolean_value, param_character_value, param_group, param_user) VALUES (-1, 'zero_pass_concentrated_Tx', 'character', NULL, NULL, NULL, 'all_au', 'dilution_analysis', 'i-spi-deployment seed') ON CONFLICT (project_id, study_accession, experiment_accession, feature, antigen, param_name) DO NOTHING;
 INSERT INTO madi_results.calib_settings (project_id, param_name, param_data_type, param_integer_value, param_numeric_value, param_boolean_value, param_character_value, param_group, param_user) VALUES (-1, 'zero_pass_diluted_Tx', 'character', NULL, NULL, NULL, 'all_au', 'dilution_analysis', 'i-spi-deployment seed') ON CONFLICT (project_id, study_accession, experiment_accession, feature, antigen, param_name) DO NOTHING;
 INSERT INTO madi_results.calib_settings (project_id, param_name, param_data_type, param_integer_value, param_numeric_value, param_boolean_value, param_character_value, param_group, param_user) VALUES (-1, 'n_interval_draws', 'integer', 1000, NULL, NULL, NULL, NULL, 'i-spi-deployment seed') ON CONFLICT (project_id, study_accession, experiment_accession, feature, antigen, param_name) DO NOTHING;
+
+-- =============================================================================
+-- Settings added after the production extract above: the low-end calibrator rule (7),
+-- the Bayesian group-scale rule (2) and the prior-based sample estimates (3). The rows are
+-- the data statements of curveRcore migrations 015, 016 and 017, copied unchanged from
+-- curveRcore inst/sql/history (the generated migration changes structure only, so a
+-- database that is brought to the new schema gets these rows by running this file).
+-- Re-running is safe: existing rows are left as they are.
+-- =============================================================================
+-- from curveRcore inst/sql/history/015_low_end_handling_setting.sql
+INSERT INTO madi_results.calib_settings
+  (project_id, study_accession, experiment_accession, feature, antigen,
+   param_name, param_data_type, param_integer_value, param_numeric_value,
+   param_boolean_value, param_character_value, param_group, param_user)
+VALUES
+  (-1,'__none__','__none__','__none__','__none__','low_end_handling','character',
+   NULL,NULL,NULL,'flag','calibration','__seed__'),
+  (-1,'__none__','__none__','__none__','__none__','low_end_sd','numeric',
+   NULL,4.0,NULL,NULL,'calibration','__seed__'),
+  (-1,'__none__','__none__','__none__','__none__','low_end_min_sd','numeric',
+   NULL,0.03,NULL,NULL,'calibration','__seed__'),
+  (-1,'__none__','__none__','__none__','__none__','low_end_levels','integer',
+   3,NULL,NULL,NULL,'calibration','__seed__'),
+  (-1,'__none__','__none__','__none__','__none__','low_end_sides','character',
+   NULL,NULL,NULL,'both','calibration','__seed__'),
+  (-1,'__none__','__none__','__none__','__none__','low_end_max_per_curve','integer',
+   2,NULL,NULL,NULL,'calibration','__seed__'),
+  (-1,'__none__','__none__','__none__','__none__','low_end_min_plates','integer',
+   6,NULL,NULL,NULL,'calibration','__seed__')
+ON CONFLICT ON CONSTRAINT calib_settings_scope_param_uniq DO NOTHING;
+
+INSERT INTO madi_results.calib_settings_meta
+  (param_name, param_group, param_label, param_data_type,
+   param_control_type, param_choices_list, param_description)
+VALUES
+  ('low_end_handling', 'calibration', 'Low-end calibrator outliers', 'character',
+   'radioButtons', 'none,flag,mask',
+   'Single calibrator wells at the most dilute levels that sit far from the same '
+   || 'wells on the other plates of the same fit group (a spike or a dip). flag '
+   || '(default): find them and mark them in Explore fits, change nothing in the '
+   || 'fit. mask: also leave them out of the fit. none: do not look. Manual masks '
+   || 'are always kept.'),
+  ('low_end_sd', 'calibration', 'Low-end threshold (robust SDs)', 'numeric',
+   'numericInput', '2,10',
+   'How far a dilute-end calibrator must sit from its expected value, in robust '
+   || 'standard deviations, to be flagged. Default 4 (about 1 chance flag per '
+   || '12,000 wells). 3 flags about twice as many curves, mostly mild deviations.'),
+  ('low_end_min_sd', 'calibration', 'Low-end minimum SD (log10)', 'numeric',
+   'numericInput', '0,1',
+   'Smallest standard deviation used for the low-end rule, in log10 units. '
+   || 'Default 0.03. Stops a group of unusually tight plates from flagging tiny '
+   || 'differences.'),
+  ('low_end_levels', 'calibration', 'Low-end levels examined', 'integer',
+   'numericInput', '3,6',
+   'How many of the most dilute calibrator levels are examined. Default 3.'),
+  ('low_end_sides', 'calibration', 'Low-end sides', 'character',
+   'radioButtons', 'both,high,low',
+   'both (default): flag spikes (too high) and dips (too low). high or low: one '
+   || 'direction only.'),
+  ('low_end_max_per_curve', 'calibration', 'Low-end cap (wells per curve)', 'integer',
+   'numericInput', '0,10',
+   'Most dilute-end wells flagged on one curve, largest deviation first. Default '
+   || '2; 0 = no cap. The rule always keeps enough levels to fit the largest model.'),
+  ('low_end_min_plates', 'calibration', 'Low-end minimum plates', 'integer',
+   'numericInput', '3,50',
+   'Plates a fit group needs for the cross-plate rule. Default 6. Smaller groups '
+   || 'use a stricter within-curve check that finds fewer outliers.')
+ON CONFLICT (param_name) DO NOTHING;
+
+-- from curveRcore inst/sql/history/016_group_scale_rule_setting.sql
+INSERT INTO madi_results.calib_settings
+  (project_id, study_accession, experiment_accession, feature, antigen,
+   param_name, param_data_type, param_integer_value, param_numeric_value,
+   param_boolean_value, param_character_value, param_group, param_user)
+VALUES
+  (-1,'__none__','__none__','__none__','__none__','group_scale_rule','character',
+   NULL,NULL,NULL,'none','calibration','__seed__'),
+  (-1,'__none__','__none__','__none__','__none__','group_scale_max_plates','integer',
+   5,NULL,NULL,NULL,'calibration','__seed__')
+ON CONFLICT ON CONSTRAINT calib_settings_scope_param_uniq DO NOTHING;
+
+INSERT INTO madi_results.calib_settings_meta
+  (param_name, param_group, param_label, param_data_type,
+   param_control_type, param_choices_list, param_description)
+VALUES
+  ('group_scale_rule', 'calibration', 'Bayesian group-scale rule', 'character',
+   'radioButtons', 'none,plate_count',
+   'How the Bayesian hierarchy treats the plate-to-plate spread of the curve '
+   || 'parameters in small fit groups. none (default): the standard model for '
+   || 'every group. plate_count: a single plate gets a model without the '
+   || 'plate-to-plate spread (it cannot be estimated from one plate), groups of '
+   || '2 to 5 plates get a tighter prior on it, larger groups the standard model. '
+   || 'Removes the divergent transitions of small groups; estimates and interval '
+   || 'coverage were unchanged in simulation. Bayesian engine only.'),
+  ('group_scale_max_plates', 'calibration', 'Group-scale rule: largest group', 'integer',
+   'numericInput', '2,50',
+   'Largest fit group (plates) that still gets the tighter plate-to-plate prior '
+   || 'when the rule is plate_count. Default 5.')
+ON CONFLICT (param_name) DO NOTHING;
+
+-- from curveRcore inst/sql/history/017_posterior_estimates.sql
+INSERT INTO madi_results.calib_settings
+  (project_id, study_accession, experiment_accession, feature, antigen,
+   param_name, param_data_type, param_integer_value, param_numeric_value,
+   param_boolean_value, param_character_value, param_group, param_user)
+VALUES
+  (-1,'__none__','__none__','__none__','__none__','posterior_estimates','character',
+   NULL,NULL,NULL,'none','calibration','__seed__'),
+  (-1,'__none__','__none__','__none__','__none__','posterior_zero_prob','numeric',
+   NULL,0.05,NULL,NULL,'calibration','__seed__'),
+  (-1,'__none__','__none__','__none__','__none__','posterior_min_samples','integer',
+   20,NULL,NULL,NULL,'calibration','__seed__')
+ON CONFLICT ON CONSTRAINT calib_settings_scope_param_uniq DO NOTHING;
+
+INSERT INTO madi_results.calib_settings_meta
+  (param_name, param_group, param_label, param_data_type,
+   param_control_type, param_choices_list, param_description)
+VALUES
+  ('posterior_estimates', 'calibration', 'Prior-based estimates below the LLOQ', 'character',
+   'radioButtons', 'none,on',
+   'Adds, beside the existing estimates, an interval and a probability for every '
+   || 'sample under a stated prior: most samples are likely to be small or zero, '
+   || 'and this is used to say what a reading near or below the LLOQ means. none '
+   || '(default): the existing columns only. on: the Bayesian engine also writes '
+   || 'post_mean, post_q_lo, post_q_med, post_q_hi, post_p_below_lloq and the prior '
+   || 'used (prior_source: fitted on this group, stored, default or none). Bayesian '
+   || 'engine only; it does not change the existing columns.'),
+  ('posterior_zero_prob', 'calibration', 'Prior probability of exactly zero', 'numeric',
+   'numericInput', '0,0.5',
+   'Probability that a sample has exactly zero analyte in the prior used for the '
+   || 'prior-based estimates. Default 0.05. It is fixed and not fitted, because '
+   || 'fitting it was unreliable in simulation.'),
+  ('posterior_min_samples', 'calibration', 'Fewest samples to fit a prior', 'integer',
+   'numericInput', '5,500',
+   'A fit group with at least this many samples fits its own prior. A smaller group '
+   || 'uses a stored prior from larger runs if one exists, and otherwise the wide '
+   || 'default prior (prior_source = default). Default 20.')
+ON CONFLICT (param_name) DO NOTHING;
