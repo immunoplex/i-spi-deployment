@@ -1,5 +1,32 @@
 # ispideployment (development)
 
+* **`db/`: the schema now comes from curveRcore.** curveRcore 0.15.0 made the database schema a
+  tested snapshot in two files (`core_schema.sql`, then `calib_schema.sql`) released with a
+  `SHA256SUMS` file, and a generated migration for existing databases. `db/` holds exact copies of
+  the snapshot of the release named in the new `db/CURVERCORE_REF` (v0.15.2, calib schema 0.9.1) as
+  `10_core_schema.sql` and `20_calib_schema.sql`. **Removed:** `00_schemas.sql`, `10_ispi_core.sql`,
+  `15_fresh_install.sql` (the snapshot creates the schemas and has the new-database check,
+  `project_id > 0`), the old `20_calib_schema.sql` (a copy of 0.7.1), and `tools/extract_core_ddl.py`
+  and `tools/compare_schema.py` (curveRcore's drift test replaces them). **Added:**
+  `tools/fetch_schema.sh` (moves the copies to another release, checking the release's checksums),
+  `tools/check_schema_files.sh` (CI: the copies equal the release), and `tools/grants_for_app_role.sql` (the
+  privileges for the role the applications connect with, including read-only access to the ledger).
+  The numbered files still run in name order in one session (`cat db/[0-9][0-9]_*.sql | psql`), so
+  `docker-entrypoint-initdb.d`, the Kubernetes install and the local stack are unchanged.
+  `30_seed_settings.sql` and `40_ispi_export.sql` are unchanged; `ispi_export` stays an add-on
+  outside curveRcore's tools.
+* **`db/README.md`:** a new database (the load, the optional fetch from the release, the role), an
+  existing database (backup, `generate_migration.sh`, read the script, run it as the table owner,
+  grants), testing and updating. **`db/tests/load_test.sh`** now loads the set twice and requires
+  the second load to change nothing; **`smoke.sql`** checks the version the snapshot records, the
+  ledger row and the ten tables of schema 0.9. **Upgrading** says to migrate an existing database
+  with a generated script instead of the numbered migrations of i-spi-compute, which moved to
+  curveRcore's `inst/sql/history/`. **`MANIFEST.md`:** new file names, the ten new tables, and a
+  rewritten "Differences from production".
+* A new database now has calib schema 0.9.1 (new tables that the current applications do not yet use,
+  and all of curveRcore's schema fixes). The images the templates pin are unchanged; the end-to-end
+  job runs the pinned worker against the new schema.
+
 * **Docs, Compute tiers:** a new "Adding a further tier" section with the full
   steps for a third tier (manifest, worker sizing and node placement, I-SPI
   variables, ingress and Traefik strip-prefix middleware including the

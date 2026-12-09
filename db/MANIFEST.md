@@ -3,6 +3,8 @@
 What the files in `db/` create, who uses each object, and what was left out.
 Checked against I-SPI 1.1.0 and i-spi-compute 1.1.0 (2026-11-19); I-SPI 1.1.1 and i-spi-compute 1.1.1 change no database objects. `40_ispi_export.sql` added 2026-11-23 (I-SPI 1.3.0). Updated 2026-11-26 for I-SPI 1.3.3 and i-spi-compute 1.2.0: calib schema 0.7.1 (curveRcore v0.7.1 adds columns to `calib_weights_fit`, the same as i-spi-compute migration 012); I-SPI 1.2.0 to 1.3.3 add no database objects.
 
+**From curveRcore 0.15.0 the schema files are curveRcore's** (`10_core_schema.sql`, `20_calib_schema.sql` are copies of its snapshot, pinned in `CURVERCORE_REF`); this file keeps saying which application uses which object and what was left out on purpose. The statements below about versions are the history of the earlier file set; the objects themselves are unchanged unless a section says otherwise.
+
 - **A** is the I-SPI app (`immunoplex/i-spi`, `src/`).
 - **W** is the i-spi-compute worker. The compute API itself does not touch the
   database.
@@ -11,7 +13,7 @@ Checked against I-SPI 1.1.0 and i-spi-compute 1.1.0 (2026-11-19); I-SPI 1.1.1 an
 
 ## Created
 
-### `madi_lumi_users` (10_ispi_core.sql)
+### `madi_lumi_users` (10_core_schema.sql)
 
 | Object | Kind | Used by |
 |---|---|---|
@@ -20,7 +22,7 @@ Checked against I-SPI 1.1.0 and i-spi-compute 1.1.0 (2026-11-19); I-SPI 1.1.1 an
 | `project_access_keys` | table | A: joins projects to their access key |
 | `public.add_project_access_key()` + trigger `after_project_insert` | function, trigger | creates the access key when a project is inserted |
 
-### `madi_results`: raw data and registry (10_ispi_core.sql)
+### `madi_results`: raw data and registry (10_core_schema.sql)
 
 | Object | Kind | Used by |
 |---|---|---|
@@ -38,7 +40,7 @@ Checked against I-SPI 1.1.0 and i-spi-compute 1.1.0 (2026-11-19); I-SPI 1.1.1 an
 | `control_for_fit` | view | W: the control wells estimated after each fit; A: Replicate Linearity |
 | `calib_settings_candidates()`, `resolve_settings()`, `resolve_settings_batch()` | functions | A: settings cascade; W: settings for each curve |
 
-### `madi_results`: results and settings (20_calib_schema.sql, curveRcore 0.7.1)
+### `madi_results`: results and settings (20_calib_schema.sql, curveRcore 0.15.2, calib schema 0.9.1)
 
 `calib_run`, `calib_fit`, `calib_param`, `calib_gate`, `calib_grid`,
 `calib_samples`, `calib_standards`, `calib_controls`, `calib_blanks`,
@@ -49,6 +51,12 @@ view `calib_controls_qc`, `calib_settings`, `calib_settings_meta`,
 
 W writes the results and A reads them. The two `calib_settings_*_log` tables are
 not used at run time; they come with the curveRcore contract.
+
+Schema 0.9 adds ten tables that the current applications do not yet read or write: `calib_diag_run`, `calib_diag_unit`,
+`calib_diag_unit_curve`, `calib_diag_pattern`, `calib_diag_finding` (stored fit diagnostics and pattern results),
+`calib_diag_rules`, `calib_diag_card`, `calib_diag_topic` (the card library, per rule version), `schema_migrations` (the ledger of
+snapshot loads and applied generated migrations) and `calib_schema_help` (notes on the tables and columns). They come with
+curveRcore's contract (`calib_contract()`); see its `calib_diag_SPEC.md`.
 
 ### Data (30_seed_settings.sql)
 
@@ -96,14 +104,14 @@ i-spi-compute 1.1 uses them.
 
 ## Differences from production
 
-`tests/load_test.sh` with `DUMP_TO` followed by `tools/compare_schema.py`
-compares every created object with production. 150 of 157 objects match exactly
-(2026-11-19). The rest differ only as listed here:
+curveRcore's `schema_drift()` compares a database with the snapshot object by object; the first comparison with the production
+database (a schema-only copy, kept outside git) and the generated migration that followed are described in curveRcore's NEWS
+(0.15.0 to 0.15.2). What remains different, on purpose:
 
 | Object | Difference |
 |---|---|
-| `curve_lookup` | **Intended.** The check reads `project_id > 0` instead of production's `project_id >= 16`. A new database numbers its projects from 1; see `15_fresh_install.sql`. |
-| `calib_samples`, `calib_draws` | Unnamed CHECK constraints in curveRcore's file get PostgreSQL's generated names (`*_check`), while production has `*_chk`. |
-| `calib_samples` | `agroup` is `varchar(40)` as in the contract and in `xmap_sample.agroup`, from which it is copied; production's column was widened to 128 by hand. |
-| `calib_samples`, `calib_diagnostics` | Column order: production added some columns at the end, through migrations. |
-| `calib_settings`, `calib_settings_meta`, `curve_lookup_unmasked` | Printed differently by PostgreSQL 16 than by production's 14; the definitions are the same. |
+| `curve_lookup` | **Intended.** The check `curve_lookup_real_project_chk` reads `project_id > 0` instead of production's `project_id >= 16`. A new database numbers its projects from 1. The generator lists it as an allowed difference and never changes it. |
+| the retired objects (see **Left out**) | In production, not in the snapshot; the generator reports them and never drops them. |
+| `calib_settings`, `calib_settings_meta` | PostgreSQL 14 (production) and 16 write the text of their `param_data_type` check differently; the definitions are the same. |
+
+Earlier differences are gone: the four checks of `calib_samples` and `calib_draws` are named as production names them (`*_chk`), and `calib_samples.agroup` is `varchar(128)` as in production.

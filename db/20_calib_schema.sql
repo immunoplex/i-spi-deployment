@@ -1,9 +1,3 @@
--- =============================================================================
--- 20_calib_schema.sql -- calib_* results schema (calib schema 0.7.1).
--- VERBATIM copy of curveRcore R/calib_schema.sql at tag v0.7.1 (955d753);
--- do not edit here. Update by copying the file from a newer curveRcore tag.
--- =============================================================================
-
 -- ============================================================================
 -- calib_schema.sql — canonical DDL for madi_results.calib_*
 --
@@ -14,10 +8,10 @@
 -- model_name)->calib_fit ON DELETE CASCADE, exactly like calib_param/calib_loo;
 -- NO method CHECK on children; job_id varchar(64) + created_at like calib_loo).
 --
--- PREREQUISITE (external, not created here): madi_results.curve_lookup — the
--- injection/lookup table that calib_fit / calib_diagnostics / calib_grid /
--- calib_samples / calib_controls FK to; and madi_results.xmap_header (plate
--- acquisition date), read by the calib_controls_qc view.
+-- PREREQUISITE: core_schema.sql is loaded FIRST. It creates madi_results.curve_lookup
+-- (the linking table that calib_fit / calib_diagnostics / calib_grid / calib_samples /
+-- calib_controls FK to) and madi_results.xmap_header (plate acquisition date, read by
+-- the calib_controls_qc view). Both files are required; neither is optional.
 --
 -- Idempotent (IF NOT EXISTS). Safe to re-run against the live DB.
 -- ============================================================================
@@ -84,6 +78,8 @@ CREATE TABLE IF NOT EXISTS madi_results.calib_fit (
     CONSTRAINT calib_fit_method_check CHECK ((method = ANY (ARRAY['frequentist'::text, 'bayesian'::text]))),
     CONSTRAINT calib_fit_score_type_check CHECK ((score_type = ANY (ARRAY['aic'::text, 'loo_elpd'::text])))
 );
+
+CREATE INDEX IF NOT EXISTS idx_calib_fit_best ON madi_results.calib_fit USING btree (curve_id, method) WHERE is_best;
 
 
 -- ============================================================================
@@ -163,13 +159,15 @@ CREATE TABLE IF NOT EXISTS madi_results.calib_draws (
     method text NOT NULL,
     model_name text NOT NULL,
     term text NOT NULL,
-    param_scope text NOT NULL CHECK (param_scope IN ('curve', 'population')),
-    sample_kind text CHECK (sample_kind IN ('posterior', 'mvn', 'fixed')),
+    param_scope text NOT NULL,
+    sample_kind text,
     draws double precision[] NOT NULL,
     n_draws integer NOT NULL,
     job_id character varying(64),
     created_at timestamp with time zone DEFAULT now(),
     CONSTRAINT calib_draws_pkey PRIMARY KEY (curve_id, method, model_name, term, param_scope),
+    CONSTRAINT calib_draws_param_scope_chk CHECK (param_scope = ANY (ARRAY['curve'::text, 'population'::text])),
+    CONSTRAINT calib_draws_sample_kind_chk CHECK (sample_kind = ANY (ARRAY['posterior'::text, 'mvn'::text, 'fixed'::text])),
     CONSTRAINT calib_draws_curve_id_method_model_name_fkey FOREIGN KEY (curve_id, method, model_name) REFERENCES madi_results.calib_fit(curve_id, method, model_name) ON DELETE CASCADE
 );
 
@@ -285,10 +283,9 @@ CREATE TABLE IF NOT EXISTS madi_results.calib_samples (
     pcov_pass boolean,
     predicted_log10_concentration numeric,
     pcov_gate_class text,
-    agroup character varying(40),
-    censor_class text CHECK (censor_class IN ('quantified','lod_to_lloq','below_lod',
-                                              'below_lloq','above_uloq','saturated','no_response')),
-    censor_type text CHECK (censor_type IN ('none','left','interval','right')),
+    agroup character varying(128),
+    censor_class text,
+    censor_type text,
     censor_lower double precision,
     censor_upper double precision,
     conc_q_lo double precision,
@@ -302,8 +299,32 @@ CREATE TABLE IF NOT EXISTS madi_results.calib_samples (
     job_id character varying(64),
     created_at timestamp with time zone DEFAULT now(),
     CONSTRAINT calib_samples_pkey PRIMARY KEY (curve_id, method, sampleid, patientid, timeperiod, dilution),
-    CONSTRAINT calib_samples_curve_id_fkey FOREIGN KEY (curve_id) REFERENCES madi_results.curve_lookup(curve_id) ON DELETE CASCADE
+    CONSTRAINT calib_samples_curve_id_fkey FOREIGN KEY (curve_id) REFERENCES madi_results.curve_lookup(curve_id) ON DELETE CASCADE,
+    CONSTRAINT calib_samples_censor_class_chk CHECK (censor_class = ANY (ARRAY['quantified'::text, 'lod_to_lloq'::text, 'below_lod'::text, 'below_lloq'::text, 'above_uloq'::text, 'saturated'::text, 'no_response'::text])),
+    CONSTRAINT calib_samples_censor_type_chk CHECK (censor_type = ANY (ARRAY['none'::text, 'left'::text, 'interval'::text, 'right'::text])),
+    CONSTRAINT calib_samples_pcov_gate_class_chk CHECK (((pcov_gate_class IS NULL) OR (pcov_gate_class = ANY (ARRAY['belowLLOQ'::text, 'inDynamicRange'::text, 'aboveULOQ'::text]))))
 );
+
+-- Indexes present in the live database and not previously in this file (found by the 0.15.0
+-- comparison); idx_calib_samples_agroup is migration 003.
+CREATE INDEX IF NOT EXISTS idx_calib_samples_patient ON madi_results.calib_samples USING btree (curve_id, patientid);
+CREATE INDEX IF NOT EXISTS idx_calib_samples_agroup ON madi_results.calib_samples USING btree (curve_id, agroup);
+
+-- 0.8.0: prior-based posterior summaries for test samples (posterior_group()), added beside
+-- the existing columns. All nullable; see posterior_columns().
+ALTER TABLE madi_results.calib_samples
+    ADD COLUMN IF NOT EXISTS post_mean double precision,
+    ADD COLUMN IF NOT EXISTS post_mean_below_lloq double precision,
+    ADD COLUMN IF NOT EXISTS post_q_lo double precision,
+    ADD COLUMN IF NOT EXISTS post_q_med double precision,
+    ADD COLUMN IF NOT EXISTS post_q_hi double precision,
+    ADD COLUMN IF NOT EXISTS post_p_below_lloq double precision,
+    ADD COLUMN IF NOT EXISTS post_status text,
+    ADD COLUMN IF NOT EXISTS prior_source text,
+    ADD COLUMN IF NOT EXISTS prior_location double precision,
+    ADD COLUMN IF NOT EXISTS prior_sd double precision,
+    ADD COLUMN IF NOT EXISTS prior_zero_prob double precision,
+    ADD COLUMN IF NOT EXISTS noise_factor double precision;
 
 
 -- ============================================================================
@@ -426,6 +447,8 @@ CREATE TABLE IF NOT EXISTS madi_results.calib_standards (
     mask_reason character varying,
     CONSTRAINT calib_standards_pkey PRIMARY KEY (curve_id, method, well, dilution)
 );
+
+CREATE INDEX IF NOT EXISTS ix_calib_standards_cm ON madi_results.calib_standards USING btree (curve_id, method);
 
 -- 0.7.0 extension: modelled estimates for each calibrator, the same columns
 -- calib_samples holds for test samples, plus recovery_pct (standards know their
@@ -636,6 +659,8 @@ CREATE TABLE IF NOT EXISTS madi_results.calib_settings (
     CONSTRAINT calib_settings_system_wildcard_chk CHECK (((project_id <> '-1'::integer) OR (((study_accession)::text = '__none__'::text) AND ((experiment_accession)::text = '__none__'::text) AND ((feature)::text = '__none__'::text) AND ((antigen)::text = '__none__'::text))))
 );
 
+CREATE INDEX IF NOT EXISTS idx_calib_settings_scope ON madi_results.calib_settings USING btree (param_name, project_id, study_accession, experiment_accession, feature, antigen);
+
 CREATE TABLE IF NOT EXISTS madi_results.calib_settings_meta (
     param_name character varying(64) NOT NULL,
     param_group character varying(24),
@@ -692,7 +717,200 @@ ALTER SEQUENCE madi_results.calib_settings_calib_settings_id_seq
 
 
 -- ============================================================================
--- Schema version (0.7.1). One row per component and version applied; the
+-- 0.9.0: stored fit diagnostics and pattern results, the card library, the
+-- schema ledger and the schema help notes (design note, sections 4 and 5).
+-- Ten new tables. The diagnostics tables are written by the worker in one
+-- pass per experiment, under one run_id; the three reference tables hold the
+-- card library per published rule version; the app reads all of them like any
+-- other calib_* table and installs nothing else.
+-- ============================================================================
+
+-- ---- result tables ---------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS madi_results.calib_diag_run (
+    run_id bigint GENERATED BY DEFAULT AS IDENTITY,
+    project_id integer NOT NULL,
+    study_accession character varying NOT NULL,
+    experiment_accession character varying NOT NULL,
+    is_current boolean NOT NULL DEFAULT false,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    status text NOT NULL,
+    error text,
+    seconds double precision,
+    input_hash text NOT NULL,
+    fit_fingerprint text,
+    settings_fingerprint text,
+    rule_version text NOT NULL,
+    report_version text,
+    engine_version text,
+    thresholds_hash text,
+    available_json jsonb,
+    strategy_json jsonb,
+    n_units integer,
+    n_curves integer,
+    source_job_id character varying(64),
+    trigger text,
+    details_pruned boolean NOT NULL DEFAULT false,
+    CONSTRAINT calib_diag_run_pkey PRIMARY KEY (run_id),
+    CONSTRAINT calib_diag_run_status_chk CHECK (status = ANY (ARRAY['ok'::text, 'failed'::text]))
+);
+-- One current run per experiment; looking up the runs of an experiment.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_calib_diag_run_current
+    ON madi_results.calib_diag_run USING btree (project_id, study_accession, experiment_accession)
+    WHERE is_current;
+CREATE INDEX IF NOT EXISTS ix_calib_diag_run_experiment
+    ON madi_results.calib_diag_run USING btree (project_id, study_accession, experiment_accession, created_at);
+
+CREATE TABLE IF NOT EXISTS madi_results.calib_diag_unit (
+    run_id bigint NOT NULL,
+    unit text NOT NULL,
+    method text,
+    group_id uuid,
+    job_id character varying(64),
+    n_plates integer,
+    detail_json jsonb,
+    CONSTRAINT calib_diag_unit_pkey PRIMARY KEY (run_id, unit),
+    CONSTRAINT calib_diag_unit_run_id_fkey FOREIGN KEY (run_id) REFERENCES madi_results.calib_diag_run(run_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS madi_results.calib_diag_unit_curve (
+    run_id bigint NOT NULL,
+    unit text NOT NULL,
+    curve_id bigint NOT NULL,
+    plate text,
+    method text,
+    antigen text,
+    feature text,
+    source text,
+    CONSTRAINT calib_diag_unit_curve_pkey PRIMARY KEY (run_id, unit, curve_id),
+    CONSTRAINT calib_diag_unit_curve_unit_fkey FOREIGN KEY (run_id, unit) REFERENCES madi_results.calib_diag_unit(run_id, unit) ON DELETE CASCADE,
+    CONSTRAINT calib_diag_unit_curve_curve_id_fkey FOREIGN KEY (curve_id) REFERENCES madi_results.curve_lookup(curve_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS ix_calib_diag_unit_curve_curve
+    ON madi_results.calib_diag_unit_curve USING btree (curve_id);
+
+-- One row per unit and pattern, plus one per fired curve (curve_id is null on the unit row).
+CREATE TABLE IF NOT EXISTS madi_results.calib_diag_pattern (
+    pattern_row_id bigint GENERATED BY DEFAULT AS IDENTITY,
+    run_id bigint NOT NULL,
+    unit text NOT NULL,
+    curve_id bigint,
+    pattern text NOT NULL,
+    level text,
+    evidence_label text,
+    evidence_json jsonb,
+    reason text,
+    needs_missing text,
+    assess text,
+    CONSTRAINT calib_diag_pattern_pkey PRIMARY KEY (pattern_row_id),
+    CONSTRAINT calib_diag_pattern_unit_fkey FOREIGN KEY (run_id, unit) REFERENCES madi_results.calib_diag_unit(run_id, unit) ON DELETE CASCADE,
+    CONSTRAINT calib_diag_pattern_curve_id_fkey FOREIGN KEY (curve_id) REFERENCES madi_results.curve_lookup(curve_id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_calib_diag_pattern_grain
+    ON madi_results.calib_diag_pattern USING btree (run_id, unit, pattern, COALESCE(curve_id, (-1)::bigint));
+CREATE INDEX IF NOT EXISTS ix_calib_diag_pattern_curve
+    ON madi_results.calib_diag_pattern USING btree (curve_id) WHERE curve_id IS NOT NULL;
+
+-- One row per unit and finding; the experiment-level findings use the unit '(experiment)'.
+CREATE TABLE IF NOT EXISTS madi_results.calib_diag_finding (
+    run_id bigint NOT NULL,
+    unit text NOT NULL,
+    finding text NOT NULL,
+    severity text,
+    message text,
+    evidence text,
+    action text,
+    card text,
+    short_message text,
+    CONSTRAINT calib_diag_finding_pkey PRIMARY KEY (run_id, unit, finding),
+    CONSTRAINT calib_diag_finding_run_id_fkey FOREIGN KEY (run_id) REFERENCES madi_results.calib_diag_run(run_id) ON DELETE CASCADE
+);
+
+-- ---- reference tables: the card library, one set per published rule version ----
+
+CREATE TABLE IF NOT EXISTS madi_results.calib_diag_rules (
+    rule_version text NOT NULL,
+    report_version text,
+    engine_version text,
+    published_at timestamp with time zone NOT NULL DEFAULT now(),
+    thresholds_json jsonb,
+    finding_map_json jsonb,
+    pattern_keys_json jsonb,
+    CONSTRAINT calib_diag_rules_pkey PRIMARY KEY (rule_version)
+);
+
+CREATE TABLE IF NOT EXISTS madi_results.calib_diag_card (
+    rule_version text NOT NULL,
+    card_id text NOT NULL,
+    card_end text NOT NULL,
+    title text,
+    in_brief text,
+    summary text,
+    first_check text,
+    evidence_labels text,
+    assess text,
+    card_json jsonb,
+    CONSTRAINT calib_diag_card_pkey PRIMARY KEY (rule_version, card_id),
+    CONSTRAINT calib_diag_card_rule_version_fkey FOREIGN KEY (rule_version) REFERENCES madi_results.calib_diag_rules(rule_version) ON DELETE CASCADE,
+    CONSTRAINT calib_diag_card_end_chk CHECK (card_end = ANY (ARRAY['upper'::text, 'lower'::text]))
+);
+
+CREATE TABLE IF NOT EXISTS madi_results.calib_diag_topic (
+    rule_version text NOT NULL,
+    topic_id text NOT NULL,
+    title text,
+    category text,
+    body_md text,
+    CONSTRAINT calib_diag_topic_pkey PRIMARY KEY (rule_version, topic_id),
+    CONSTRAINT calib_diag_topic_rule_version_fkey FOREIGN KEY (rule_version) REFERENCES madi_results.calib_diag_rules(rule_version) ON DELETE CASCADE
+);
+
+-- ---- the schema ledger and the schema help notes ---------------------------
+
+-- One row per snapshot load or applied generated script. Written by the load
+-- (below) and by the generated migration script; never by the app.
+CREATE TABLE IF NOT EXISTS madi_results.schema_migrations (
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    kind text NOT NULL,
+    schema_version text NOT NULL,
+    curvercore_version text,
+    snapshot_sha256 text,
+    source_fingerprint text,
+    review_pending integer NOT NULL DEFAULT 0,
+    note text,
+    applied_at timestamp with time zone NOT NULL DEFAULT now(),
+    applied_by text NOT NULL DEFAULT current_user,
+    CONSTRAINT schema_migrations_pkey PRIMARY KEY (id),
+    CONSTRAINT schema_migrations_kind_chk CHECK (kind = ANY (ARRAY['snapshot'::text, 'generated'::text, 'data'::text]))
+);
+
+-- Notes on the tables and columns of the schema, written by the worker when a
+-- schema version is published (decision 31). column_name is null on the
+-- table-level note.
+CREATE TABLE IF NOT EXISTS madi_results.calib_schema_help (
+    help_id bigint GENERATED BY DEFAULT AS IDENTITY,
+    contract_version text NOT NULL,
+    schema_version text NOT NULL,
+    table_name text NOT NULL,
+    column_name text,
+    ordinal integer,
+    data_type text,
+    nullable boolean,
+    key_position integer,
+    fk_target text,
+    added_in text,
+    scope text,
+    summary text,
+    body_md text,
+    published_at timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT calib_schema_help_pkey PRIMARY KEY (help_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_calib_schema_help_note
+    ON madi_results.calib_schema_help USING btree (contract_version, table_name, COALESCE(column_name, ''::text));
+
+
+-- ============================================================================
+-- Schema version (0.9.1). One row per component and version applied; the
 -- latest row per component is the version in force. Shown by I-SPI and carried
 -- in the release manifest. Applying this file records its own version; it must
 -- equal curveRcore::calib_schema_version() (a package test checks this).
@@ -707,6 +925,13 @@ CREATE TABLE IF NOT EXISTS madi_results.schema_version (
 );
 
 INSERT INTO madi_results.schema_version (component, version, description)
-VALUES ('calib_schema', '0.7.1',
-        'curveRcore calib_* contract: calib_weights_fit.fit_options and fit diagnostics (both weights models)')
+VALUES ('calib_schema', '0.9.1',
+        'curveRcore calib_* contract: stored fit diagnostics and pattern results, card library, schema ledger and schema help; check names as in production')
 ON CONFLICT (component, version) DO NOTHING;
+
+-- The ledger: this load is the first row. The snapshot's own hash cannot be written
+-- into the file it hashes, so it is NULL here (the release carries SHA256SUMS).
+INSERT INTO madi_results.schema_migrations (kind, schema_version, curvercore_version, note)
+SELECT 'snapshot', '0.9.1', '0.15.1', 'loaded from calib_schema.sql'
+WHERE NOT EXISTS (SELECT 1 FROM madi_results.schema_migrations
+                  WHERE kind = 'snapshot' AND schema_version = '0.9.1');
