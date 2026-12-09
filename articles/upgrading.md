@@ -9,7 +9,7 @@ releases, to a digest. The current set:
 |----|----|
 | I-SPI | `1.3.3` |
 | i-spi-compute API and worker | `1.2.0` (curveRcore 0.7.1, curveRfreq 0.5.2, curveRbayes 0.5.2, curveRweights 0.3.1, CmdStan 2.40.0) |
-| Database schema (calib schema) | `0.7.1` |
+| Database schema (calib schema) | `0.9.1` for a new installation (curveRcore `0.15.2`); an existing database stays at its version until it is migrated |
 
 The [automated
 checks](https://immunoplex.github.io/i-spi-deployment/articles/checks.md)
@@ -26,13 +26,19 @@ stored results.
     [`CHANGELOG.md`](https://github.com/immunoplex/i-spi/blob/main/CHANGELOG.md),
     and for i-spi-compute its
     [tags](https://github.com/immunoplex/i-spi-compute/tags) and the
-    README in `worker/migrations/`.
-2.  **If the new i-spi-compute release brings a new calib schema
-    version**, apply its migration to the existing database before
-    starting the new worker. Migrations are in i-spi-compute’s
-    [`worker/migrations/`](https://github.com/immunoplex/i-spi-compute/tree/main/worker/migrations),
-    with instructions in that folder’s README. The table
-    `schema_version` records which version the database holds.
+    `DEPLOYMENT.md` of i-spi-compute.
+2.  **If the new i-spi-compute release pins a curveRcore release with a
+    new calib schema version**, bring the existing database to it before
+    starting the new worker: take a backup, have curveRcore write a
+    migration script for your database (`generate_migration.sh`), read
+    it, and run it with `psql` as the owner of the tables (steps in
+    [Database
+    schema](https://immunoplex.github.io/i-spi-deployment/articles/database-schema.md),
+    “An existing database”). The table `schema_version` records which
+    version the database holds, and `schema_migrations` records each
+    script that was applied. From i-spi-compute 1.8.3 the numbered
+    migrations in its `worker/migrations/` no longer exist; they are
+    history in curveRcore’s `inst/sql/history/`.
 3.  Change the image tags in the manifests (`i-spi.yml`,
     `i-spi-compute.yml`, and `i-spi-compute-sim.yml` if used) and apply
     them. On the [local
@@ -43,7 +49,7 @@ stored results.
 The schema files in
 [`db/`](https://immunoplex.github.io/i-spi-deployment/articles/database-schema.md)
 are only for a new, empty database. Do not load them into a database
-that already has data.
+that already has data; use a generated migration (above).
 
 ### From I-SPI 1.1.1 and i-spi-compute 1.1.1 to I-SPI 1.3.3 and i-spi-compute 1.2.0
 

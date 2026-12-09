@@ -104,7 +104,10 @@ no releases, to a digest. The current set:</p>
 </tr>
 <tr class="odd">
 <td>Database schema (calib schema)</td>
-<td><code>0.7.1</code></td>
+<td>
+<code>0.9.1</code> for a new installation (curveRcore
+<code>0.15.2</code>); an existing database stays at its version until it
+is migrated</td>
 </tr>
 </tbody>
 </table>
@@ -121,14 +124,19 @@ the stored results.</p>
 <ol style="list-style-type: decimal">
 <li>Read what changed: I-SPI’s <a href="https://github.com/immunoplex/i-spi/blob/main/CHANGELOG.md" class="external-link"><code>CHANGELOG.md</code></a>,
 and for i-spi-compute its <a href="https://github.com/immunoplex/i-spi-compute/tags" class="external-link">tags</a> and the
-README in <code>worker/migrations/</code>.</li>
+<code>DEPLOYMENT.md</code> of i-spi-compute.</li>
 <li>
-<strong>If the new i-spi-compute release brings a new calib schema
-version</strong>, apply its migration to the existing database before
-starting the new worker. Migrations are in i-spi-compute’s <a href="https://github.com/immunoplex/i-spi-compute/tree/main/worker/migrations" class="external-link"><code>worker/migrations/</code></a>,
-with instructions in that folder’s README. The table
-<code>schema_version</code> records which version the database
-holds.</li>
+<strong>If the new i-spi-compute release pins a curveRcore release
+with a new calib schema version</strong>, bring the existing database to
+it before starting the new worker: take a backup, have curveRcore write
+a migration script for your database
+(<code>generate_migration.sh</code>), read it, and run it with
+<code>psql</code> as the owner of the tables (steps in <a href="database-schema.html">Database schema</a>, “An existing
+database”). The table <code>schema_version</code> records which version
+the database holds, and <code>schema_migrations</code> records each
+script that was applied. From i-spi-compute 1.8.3 the numbered
+migrations in its <code>worker/migrations/</code> no longer exist; they
+are history in curveRcore’s <code>inst/sql/history/</code>.</li>
 <li>Change the image tags in the manifests (<code>i-spi.yml</code>,
 <code>i-spi-compute.yml</code>, and <code>i-spi-compute-sim.yml</code>
 if used) and apply them. On the <a href="install-local.html">local
@@ -137,8 +145,8 @@ stack</a>, change <code>local/docker-compose.yml</code> and run
 <li>Check the About page.</li>
 </ol>
 <p>The schema files in <a href="database-schema.html"><code>db/</code></a> are only for a new,
-empty database. Do not load them into a database that already has
-data.</p>
+empty database. Do not load them into a database that already has data;
+use a generated migration (above).</p>
 <div class="section level3">
 <h3 id="from-i-spi-1-1-1-and-i-spi-compute-1-1-1-to-i-spi-1-3-3-and-i-spi-compute-1-2-0">From I-SPI 1.1.1 and i-spi-compute 1.1.1 to I-SPI 1.3.3 and
 i-spi-compute 1.2.0<a class="anchor" aria-label="anchor" href="#from-i-spi-1-1-1-and-i-spi-compute-1-1-1-to-i-spi-1-3-3-and-i-spi-compute-1-2-0"></a>

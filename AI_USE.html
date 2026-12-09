@@ -69,9 +69,9 @@
 <div class="section level2">
 <h2 id="checks">Checks<a class="anchor" aria-label="anchor" href="#checks"></a></h2>
 <ul><li>
-<code>db/tests/load_test.sh</code> loads the schema into an empty PostgreSQL and checks that it works.</li>
+<code>db/tests/load_test.sh</code> loads the schema twice into an empty PostgreSQL, checks that the second load changes nothing, and checks that it works.</li>
 <li>
-<code>db/tools/compare_schema.py</code> compares each created object with production; every remaining difference is listed in <code>db/MANIFEST.md</code>.</li>
+<code>db/tools/check_schema_files.sh</code> checks that the copies of curveRcore’s schema snapshot in <code>db/</code> are exactly the files of the pinned release; curveRcore’s own tests compare the snapshot with the production structure, and the remaining differences are listed in <code>db/MANIFEST.md</code>.</li>
 <li>
 <code>tests/check_manifests.py</code> and <code>tests/e2e/run_e2e.sh</code> check the manifests and run a real fit on every pull request; the site is built on every pull request.</li>
 </ul><p>The maintainer is responsible for everything merged. The AI is not an author.</p>

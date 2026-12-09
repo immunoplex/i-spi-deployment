@@ -95,11 +95,16 @@ script you can run locally from the repo root.</p>
 <tr class="odd">
 <td><strong>db</strong></td>
 <td>
-<code>db/</code> loads into an empty PostgreSQL in one session.
-Smoke checks: a new project gets an access key, a new curve gets its
-multiplate group, every view and settings function the app and worker
-use runs, the settings cascade returns the system defaults,
-<code>schema_version</code> is 0.7.0</td>
+<code>db/</code> loads into an empty PostgreSQL in one session,
+twice (the second load changes nothing). Smoke checks: a new project
+gets an access key, a new curve gets its multiplate group, every view
+and settings function the app and worker use runs, the settings cascade
+returns the system defaults, <code>schema_version</code> is the version
+the snapshot records (0.9.1), the schema ledger has its row, and the ten
+tables of schema 0.9 exist. A second job checks that the two schema
+copies equal the curveRcore release in
+<code>db/CURVERCORE_REF</code>
+</td>
 <td>
 <code>db/tests/load_test.sh /usr/lib/postgresql/16/bin</code> (the
 folder holding <code>initdb</code>, <code>pg_ctl</code>,
